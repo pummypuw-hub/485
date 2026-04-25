@@ -597,55 +597,67 @@
             }
 
             updateHook(deltaTime) {
-                if (this.hook.state === HookState.SWINGING) {
-                    this.hook.angle += this.hook.angleSpeed * this.hook.angleDirection;
-                    if (Math.abs(this.hook.angle) > Math.PI / 3) {
-                        this.hook.angleDirection *= -1;
-                    }
-                } else if (this.hook.state === HookState.EXTENDING) {
-                    this.hook.length += this.hook.speed;
-                    
-                    const hookEndX = this.hook.x + Math.sin(this.hook.angle) * this.hook.length;
-                    const hookEndY = this.hook.y + Math.cos(this.hook.angle) * this.hook.length;
-
-                    for (const item of this.items) {
-                        if (!item.visible) continue;
+                try {
+                    if (this.hook.state === HookState.SWINGING) {
+                        this.hook.angle += this.hook.angleSpeed * this.hook.angleDirection;
+                        if (Math.abs(this.hook.angle) > Math.PI / 3) {
+                            this.hook.angleDirection *= -1;
+                        }
+                    } else if (this.hook.state === HookState.EXTENDING) {
+                        this.hook.length += this.hook.speed;
                         
-                        const dx = hookEndX - item.x;
-                        const dy = hookEndY - item.y;
-                        const distance = Math.sqrt(dx * dx + dy * dy);
+                        const hookEndX = this.hook.x + Math.sin(this.hook.angle) * this.hook.length;
+                        const hookEndY = this.hook.y + Math.cos(this.hook.angle) * this.hook.length;
 
-                        if (distance < item.type.radius + 15) {
+                        for (const item of this.items) {
+                            if (!item.visible) continue;
+                            
+                            const dx = hookEndX - item.x;
+                            const dy = hookEndY - item.y;
+                            const distance = Math.sqrt(dx * dx + dy * dy);
+
+                            if (distance < item.type.radius + 15) {
+                                this.hook.state = HookState.RETRACTING;
+                                this.hook.caughtItem = item;
+                                item.visible = false;
+                                this.createParticleEffect(item.x, item.y, item.type.color);
+                                break;
+                            }
+                        }
+
+                        if (hookEndX < 0 || hookEndX > this.canvas.width || 
+                            hookEndY > this.canvas.height || 
+                            this.hook.length > this.hook.maxLength) {
                             this.hook.state = HookState.RETRACTING;
-                            this.hook.caughtItem = item;
-                            item.visible = false;
-                            this.createParticleEffect(item.x, item.y, item.type.color);
-                            break;
+                        }
+                    } else if (this.hook.state === HookState.RETRACTING) {
+                        let retractSpeed = this.hook.baseRetractSpeed;
+                        
+                        if (this.hook.caughtItem && this.hook.caughtItem.type && 
+                            typeof this.hook.caughtItem.type.weight === 'number' && 
+                            this.hook.caughtItem.type.weight > 0) {
+                            retractSpeed = this.hook.baseRetractSpeed / this.hook.caughtItem.type.weight;
+                        }
+                        
+                        retractSpeed = Math.max(retractSpeed, 0.5);
+                        this.hook.length -= retractSpeed;
+
+                        if (this.hook.length <= 0) {
+                            this.hook.length = 0;
+                            
+                            if (this.hook.caughtItem && this.hook.caughtItem.type && 
+                                typeof this.hook.caughtItem.type.score === 'number') {
+                                this.score += this.hook.caughtItem.type.score;
+                                this.createScorePopup(this.hook.caughtItem.type.score);
+                            }
+                            
+                            this.resetHook();
+                            this.updateUI();
                         }
                     }
-
-                    if (hookEndX < 0 || hookEndX > this.canvas.width || 
-                        hookEndY > this.canvas.height || 
-                        this.hook.length > this.hook.maxLength) {
-                        this.hook.state = HookState.RETRACTING;
-                    }
-                } else if (this.hook.state === HookState.RETRACTING) {
-                    let retractSpeed = this.hook.baseRetractSpeed;
-                    if (this.hook.caughtItem) {
-                        retractSpeed = this.hook.baseRetractSpeed / this.hook.caughtItem.type.weight;
-                    }
-                    
-                    this.hook.length -= retractSpeed;
-
-                    if (this.hook.length <= 0) {
-                        if (this.hook.caughtItem) {
-                            this.score += this.hook.caughtItem.type.score;
-                            this.createScorePopup(this.hook.caughtItem.type.score);
-                            this.hook.caughtItem = null;
-                        }
-                        this.resetHook();
-                        this.updateUI();
-                    }
+                } catch (error) {
+                    console.error('更新钩子时出错:', error);
+                    this.resetHook();
                 }
             }
 
@@ -707,15 +719,27 @@
             }
 
             updateUI() {
-                this.uiElements.currentScore.textContent = `当前分数: ${this.score}`;
-                this.uiElements.targetScore.textContent = `目标分数: ${this.targetScore}`;
-                this.uiElements.currentLevel.textContent = `第 ${this.level} 关`;
-                this.uiElements.timePanel.textContent = `剩余时间: ${Math.ceil(this.timeLeft)}s`;
-
-                if (this.timeLeft <= 10) {
-                    this.uiElements.timePanel.style.color = '#ff0000';
-                } else {
-                    this.uiElements.timePanel.style.color = '#ff6b6b';
+                try {
+                    if (this.uiElements.currentScore) {
+                        this.uiElements.currentScore.textContent = `当前分数: ${this.score}`;
+                    }
+                    if (this.uiElements.targetScore) {
+                        this.uiElements.targetScore.textContent = `目标分数: ${this.targetScore}`;
+                    }
+                    if (this.uiElements.currentLevel) {
+                        this.uiElements.currentLevel.textContent = `第 ${this.level} 关`;
+                    }
+                    if (this.uiElements.timePanel) {
+                        this.uiElements.timePanel.textContent = `剩余时间: ${Math.ceil(this.timeLeft)}s`;
+                        
+                        if (this.timeLeft <= 10) {
+                            this.uiElements.timePanel.style.color = '#ff0000';
+                        } else {
+                            this.uiElements.timePanel.style.color = '#ff6b6b';
+                        }
+                    }
+                } catch (error) {
+                    console.error('更新UI时出错:', error);
                 }
             }
 
@@ -894,36 +918,44 @@
             }
 
             gameLoop(currentTime) {
-                if (this.lastTime === 0) {
-                    this.lastTime = currentTime;
-                }
-                
-                this.deltaTime = currentTime - this.lastTime;
-                this.lastTime = currentTime;
-
-                if (this.state === GameState.PLAYING) {
-                    this.timeLeft -= this.deltaTime / 1000;
+                try {
+                    if (this.lastTime === 0) {
+                        this.lastTime = currentTime;
+                    }
                     
-                    if (this.timeLeft <= 0) {
-                        this.timeLeft = 0;
-                        if (this.score < this.targetScore) {
-                            this.state = GameState.GAME_OVER;
-                            this.showGameOver();
-                        }
+                    this.deltaTime = currentTime - this.lastTime;
+                    this.lastTime = currentTime;
+                    
+                    if (this.deltaTime > 1000) {
+                        this.deltaTime = 16;
                     }
 
-                    this.updateHook(this.deltaTime);
-                    this.updateItems(this.deltaTime);
-                    this.updateParticles(this.deltaTime);
-                    this.checkGameState();
-                    this.updateUI();
-                }
+                    if (this.state === GameState.PLAYING) {
+                        this.timeLeft -= this.deltaTime / 1000;
+                        
+                        if (this.timeLeft <= 0) {
+                            this.timeLeft = 0;
+                            if (this.score < this.targetScore) {
+                                this.state = GameState.GAME_OVER;
+                                this.showGameOver();
+                            }
+                        }
 
-                this.drawBackground();
-                this.drawItems();
-                this.drawMiner();
-                this.drawHook();
-                this.drawParticles();
+                        this.updateHook(this.deltaTime);
+                        this.updateItems(this.deltaTime);
+                        this.updateParticles(this.deltaTime);
+                        this.checkGameState();
+                        this.updateUI();
+                    }
+
+                    this.drawBackground();
+                    this.drawItems();
+                    this.drawMiner();
+                    this.drawHook();
+                    this.drawParticles();
+                } catch (error) {
+                    console.error('游戏循环出错:', error);
+                }
 
                 requestAnimationFrame(this.gameLoop.bind(this));
             }
